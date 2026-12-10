@@ -1,0 +1,19 @@
+# Recordings, diagnostics, and local runtime files
+/out/
+/runtime/
+/logs/
+*.log
+
+# Exported inference models and downloaded weights
+/assets/*.onnx
+/assets/*.onnx.data
+/assets/*.pth
+
+# Python environments and caches
+/.venv/
+/venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/\n

@@ -1,0 +1,155 @@
+# OCR 名字框定位配置（命令行参数会覆盖这里的值）
+
+capture:
+  window_title: null      # 例如 "VRChat"；null 时使用 monitor
+  monitor: 1              # mss 显示器编号：0=全部, 1=主屏
+  region: null            # [left, top, width, height]（屏幕坐标），优先级最高
+  scale: 1.0              # 推理前整帧缩放，0.75 可显著提速（越小越快、小字越难识别）
+  max_fps: 0              # 0 = 不限制
+
+ocr:
+  ocr_version: PP-OCRv6   # PP-OCRv6 / PP-OCRv5
+  det_model_type: small   # tiny(1.7MB) / small(9.5MB) / medium
+  rec_model_type: small   # tiny(4.3MB) / small(20MB) / medium
+  det_max_side: 1536      # 检测输入的最长边；VRChat 名字板实测 1536 才稳（1280 会漏小字）
+  text_score: 0.45        # 识别置信度过滤
+  box_thresh: 0.3         # 检测框阈值。VRChat 名字印在半透明底板上、对比度低，0.5 会整块漏检
+  unclip_ratio: 1.8       # 检测框外扩比例
+  fallback_langs: [korean, cyrillic]   # 低置信度时依次尝试的附加识别模型
+  fallback_score: 0.62
+  engine:
+    threads: 0            # 0 = 自动（用满物理核心）
+    use_cuda: true        # 需要 onnxruntime-gpu；不可用时自动回退 CPU
+
+nameplate:
+  min_height: 10          # 名字框最小高度（像素，屏幕分辨率下）
+  max_height: 120         # 名字框最大高度
+  min_aspect: 1.15        # 宽高比下限（名字是横向的）
+  max_aspect: 12.0
+  min_score: 0.55
+  max_chars: 24
+  min_text_like: 0.7      # 有效字符占比，过滤纯符号噪声
+  merge_gap_ratio: 0.5    # 同行相邻文本框合并的水平间隔（相对字高）
+  merge_height_ratio: 0.75 # 合并要求两块字高接近（<该比例不合并）
+  require_outline: false  # 是否强制要求“亮字 + 深色描边”特征
+  min_bright_frac: 0.02
+  min_dark_frac: 0.10
+
+  # ---- 过滤：HUD 区域 / ROI / 文本规则 ----
+  min_hits: 2             # 轨迹至少被命中几帧才输出（压掉一闪而过的碎片）
+  min_text_len: 2         # 少于此字符数直接丢弃（HUD 的 R / Y / F4 等）
+  max_text_len: 0         # >0 时启用文本长度上限
+  drop_text_patterns:     # 命中的文本直接丢弃（正则）
+    - "^[A-Z]$"
+    - "^F\\d{1,2}$"
+    - "^(Esc|Tab|Enter|Shift|Ctrl|Alt)$"
+  exclude_zones:          # 归一化 [x0,y0,x1,y1]，框中心落在其中即丢弃（VRChat 常驻 HUD）
+    - [0.00, 0.00, 0.13, 0.17]   # 左上：菜单图标 / Esc / R / Tab / Y
+    - [0.92, 0.00, 1.00, 0.22]   # 右上：功能图标 / F4 / F5
+    - [0.00, 0.95, 1.00, 1.00]   # 底部：动作菜单 / 聊天栏
+  roi: null               # 只要画面中央时设 [0.10, 0.06, 0.90, 0.94]，null = 全屏
+  static_ui:              # 相机在动却"纹丝不动"的文字判为 HUD 并剔除
+    enabled: true
+    still_px: 2.5         # 位置变化小于该像素视为静止
+    still_frames: 6       # 连续静止多少帧后剔除
+    motion_threshold: 1.2 # 相机位移阈值（全分辨率像素），低于此值不启用静止判定
+
+  color:                  # VRChat 名字是白/灰字形，彩色字形基本都是场景贴图（LOGO/招牌）
+    enabled: true
+    max_sat_ratio: 0.45   # 字形像素里高饱和（S>90）占比超过该值 → 丢弃
+    min_glyph_value: 45   # 太暗的框不做颜色判定
+
+  background_locked:      # 位移与背景完全一致 → 焊在世界里的招牌，而不是挂在角色上的名字
+    enabled: true
+    min_motion: 4.0       # 背景位移小于该值时不判定（相机没动）
+    tolerance: 2.5        # 允许的偏差（像素），越小越严格
+    frames: 6             # 连续多少帧成立后剔除（帧率低时调大，减少误杀站桩玩家）
+
+  tracking:
+    iou_thresh: 0.2
+    max_age: 12           # 轨迹最多保留多少帧未命中
+
+runtime:
+  stride: 1               # 每 N 帧做一次 OCR，其余帧沿用上一帧结果
+  det_only: false         # true = 只定位不识别（最快，返回坐标）
+  show: true
+  log_json: true
+
+# 按昵称锁定并跟随某个玩家（run_follow.py）
+follow:
+  match_ratio: 0.7          # 昵称相似度阈值，容忍 OCR 错字
+  fov_deg: 90               # 游戏水平 FOV，用于把屏幕偏移换算成转角
+  fov_v_deg: 55             # 垂直 FOV，仅 vertical_aim 用
+  turn_deg_per_sec: 190     # OSC 转视角速率（本机实测，换机器请用 tools/osc_probe.py 重测）
+  look_sign: -1             # 本机实测：+1.0 是向左转，故取 -1（换机器用 tools/osc_probe.py 重测）
+  mouse_deg_per_px: 0.5     # 鼠标模式灵敏度：1px 位移 = 多少度
+  aim_gain: 0.45            # 居中增益，<1 防过冲（反馈慢时越小越稳）
+  aim_dead_px: 480          # 1920px 基准，横向对准上限及可选纵向瞄准阈值
+  max_turn_deg: 30          # 单次最大转角，防甩飞
+  walk_center_px: 240       # 1920px 基准；OSC 最小转步的一半仍是转向死区下限
+  vertical_aim: false       # 用 LookVertical 修正俯仰（需先确认正负号再开）
+  near_height: 82           # 无深度时，名字框超过该高度才后退（1080p）
+  far_height: 54            # 无深度时，中距离也开始前进（1080p）
+  height_hysteresis: 8      # 已前进时，到更近一点再停，减少反复启停
+  advance_distance_m: 2.8   # 有新鲜的目标深度时，超过该估算距离开始前进
+  stop_distance_m: 2.1      # 前进到该估算距离后停下
+  retreat_distance_m: 1.05  # 低于该估算距离才后退
+  ocr_name_aliases:         # 仅在请求该完整昵称时，接受截图回放验证的 OCR 读法
+    蜉蝣_132: [孵蜡_132, 鲜_132]
+  track_people: true        # 锁定后优先跟人物的空间轨迹
+  identity_check_s: 1.1    # 人物稳定跟踪时，隔一段时间复核昵称
+  move_tap: 0.22            # 每次前进/后退的按键时长
+  settle_s: 0.25            # 转视角后等画面稳定
+  follow_settle_s: 0.08     # 已锁定玩家时转头后尽快重扫
+  track_grace: 2            # 轨迹缓存允许的漏检帧数
+  adopt_frames: 3           # 靠框尺寸重接时连续确认帧数
+  det_only_when_locked: true  # 锁定后只检测不识别（快 3 倍）
+  verify_every: 4           # 每隔几次扫描做一次完整识别核对昵称
+  lost_limit: 5             # 连续几次没找到算跟丢
+  lost_grace_s: 0.55        # 短遮挡至少停步观察这么久，再转头重找
+  road_search_steps: 4      # 每个查找方向沿确认的通道最多试走几步。0 禁用道路搜索
+  sweep_steps: 12           # 全圈扫视最多需要看的方向数，按 OSC 最小步进计算
+  sweep_degrees: 30         # 相邻搜索视角尽量保持重叠，帮助三维地图对齐
+  route:                    # 找不到时的固定移动路线
+    - [W, 0.6]
+    - [W, 0.6]
+    - [D, 0.5]
+    - [S, 0.7]
+    - [S, 0.7]
+    - [A, 0.5]
+  route_cycles: 2
+  search_seconds: 45
+  follow_seconds: 600
+  relock_retries: 2         # 跟丢后重新搜索的次数
+
+navigation:
+  enabled: true           # BiSeNetV2 标出地面、障碍物与未知区域
+  model: assets/bisenetv2-ade20k.onnx
+  horizon_y: 0.50         # 地平面投影假设，水平视角时使用画面中心
+
+mapping:
+  enabled: true           # 估算三维点云和带昵称的人物位置
+  model: assets/depth-anything-v2-indoor-small.onnx
+  interval_s: 0.75        # 后台最多提交一帧，忙时跳过新样本
+  tracking_interval_s: 0.22  # 跟随时更频繁地更新人物，点云仍按 interval_s 积累
+
+recording:
+  enabled: true          # 每次跟随自动本地录制第一视角和同帧模型数据
+  fps: 4
+  max_seconds: 600       # 单任务最多录制 10 分钟
+  directory: out/traces
+
+# 侦察：自动走几个点位扫一圈，列出附近可跟踪的人（run_scout.py）
+scout:
+  sweep_steps: 8            # 每个点位扫几步
+  sweep_degrees: 45         # 每步转多少度（8×45=360）
+  settle_s: 0.3             # 转完等画面稳定
+  route:                    # 点位序列：null = 原地，[按键, 时长] = 先走到下一个点位
+    - null
+    - [W, 0.7]
+    - [D, 0.6]
+    - [W, 0.7]
+  merge_ratio: 0.8          # 名字多像算同一个人
+  min_height: 12            # 太小的框不计入
+  repeats_required: 2       # 至少出现几次算可跟踪
+  max_seconds: 180

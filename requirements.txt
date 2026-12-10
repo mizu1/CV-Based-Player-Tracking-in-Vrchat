@@ -1,0 +1,15 @@
+# 安装：pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
+#
+# GPU 加速（可选，推荐）：
+#   pip uninstall -y onnxruntime
+#   pip install "onnxruntime-gpu==1.23.2" -i https://pypi.tuna.tsinghua.edu.cn/simple
+#   版本需与 CUDA 对齐：1.23.x → CUDA 12.x + cuDNN 9；1.31.x → CUDA 13
+
+rapidocr>=3.10.0        # PP-OCRv4/v5/v6 模型 + ONNX Runtime 推理封装
+onnxruntime>=1.18.0     # CPU 推理后端（GPU 见上）
+opencv-python>=4.9.0
+mss>=9.0.1              # 高速截屏
+numpy>=1.26
+PyYAML>=6.0
+Pillow>=10.0            # 中日韩标签渲染
+pywin32>=306            # 按窗口标题捕获 VRChat 客户区
